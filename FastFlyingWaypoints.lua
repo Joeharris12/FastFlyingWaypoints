@@ -1,4 +1,4 @@
--- Flying Waypoint Controller V13 - Fast Flight
+-- Flying Waypoint Controller V14 - Fast Flight
 -- LocalScript for an authorized Roblox Studio experience.
 local Players = game:GetService('Players')
 local RunService = game:GetService('RunService')
@@ -28,7 +28,7 @@ window.Parent = gui
 local constraint = Instance.new('UISizeConstraint',window)
 constraint.MaxSize = Vector2.new(340,650)
 local dragBar = Instance.new('TextButton')
-dragBar.Text = 'V13  |  DRAG TO MOVE'
+dragBar.Text = 'V14  |  DRAG TO MOVE'
 dragBar.Font = Enum.Font.GothamBold
 dragBar.TextSize = 14
 dragBar.TextColor3 = Color3.new(1,1,1)
@@ -100,7 +100,7 @@ local function number(box,default,lo,hi)
     if not n or n ~= n or math.abs(n)==math.huge then n=default end
     return math.clamp(n,lo,hi)
 end
-control('TextLabel','FLYING WAYPOINTS V13 - Fast Flight',36)
+control('TextLabel','FLYING WAYPOINTS V14 - Fast Flight',36)
 local speed = setting('Flight speed (studs/sec)',1000)
 local delayBox = setting('Ground / waypoint wait (seconds)',0.5)
 local clearance = setting('Side clearance (studs)',1)
@@ -209,21 +209,26 @@ local function clear(root,humanoid,a,b,force)
     end
     return true
 end
-local directions = {}
-for x=-1,1 do for y=-1,1 do for z=-1,1 do
-    local v=Vector3.new(x,y,z)
-    if v.Magnitude>0 then table.insert(directions,v.Unit) end
-end end end
--- Find a simple three-segment detour around blocking geometry.
-local function route(root,humanoid,target)
+-- Search progressively wider collision-checked detours.
+local function route(root,humanoid,target,id,force)
     local a = root.Position
-    if clear(root,humanoid,a,target) then return {target} end
-    for distance=10,200,10 do
+    if clear(root,humanoid,a,target,force) then return {target} end
+    local delta = target-a
+    local flat = Vector3.new(delta.X,0,delta.Z)
+    local side = flat.Magnitude > .001 and Vector3.new(-flat.Z,0,flat.X).Unit or Vector3.new(1,0,0)
+    local up = Vector3.new(0,1,0)
+    local directions = {up,side,-side,(up+side).Unit,(up-side).Unit, -up,(-up+side).Unit,(-up-side).Unit}
+    for _,distance in ipairs({6,12,24,48,96,192,384,768}) do
         for _,direction in ipairs(directions) do
-            local b,c=a+direction*distance,target+direction*distance
-            if clear(root,humanoid,a,b) and clear(root,humanoid,b,c) and clear(root,humanoid,c,target) then return {b,c,target} end
+            if not running or token ~= id or not root.Parent then return nil end
+            local b,c = a+direction*distance,target+direction*distance
+            if clear(root,humanoid,a,b,force) and clear(root,humanoid,b,c,force) and clear(root,humanoid,c,target,force) then
+                return {b,c,target}
+            end
         end
+        task.wait()
     end
+    return nil
 end
 local function valid(root,id)
     return running and token==id and root.Parent~=nil
@@ -244,18 +249,21 @@ local function segment(root,humanoid,target,id,force)
     end
     return false
 end
--- Replan a route if a moving obstacle interrupts flight.
-local function fly(root,humanoid,target,id)
-    for attempt=1,10 do
-        if not valid(root,id) then return false end
-        local path=route(root,humanoid,target)
-        if not path then return false end
-        local complete=true
-        for _,p in ipairs(path) do
-            if not segment(root,humanoid,p,id) then complete=false; break end
+-- Retry blocked paths until a clear detour is available or the user stops.
+local function fly(root,humanoid,target,id,force)
+    while valid(root,id) do
+        local path=route(root,humanoid,target,id,force)
+        if path then
+            local complete=true
+            if #path>1 then status.Text='Flying around obstacle...' end
+            for _,p in ipairs(path) do
+                if not segment(root,humanoid,p,id,force) then complete=false; break end
+            end
+            if complete then return true end
         end
-        if complete then return true end
-        status.Text='Recalculating route...'
+        if not valid(root,id) then return false end
+        status.Text='Blocked - searching for another route...'
+        task.wait(.25)
     end
     return false
 end
@@ -282,7 +290,7 @@ local function land(root,humanoid,point,id)
     local above=destination+Vector3.new(0,number(takeoff,12,2,100),0)
     if not fly(root,humanoid,above,id) then return false,'Landing approach blocked' end
     status.Text='Descending...'
-    if not segment(root,humanoid,destination,id,true) then return false,'Descent blocked' end
+    if not fly(root,humanoid,destination,id,true) then return false,'Descent cancelled' end
     if not valid(root,id) then return false,'Stopped' end
     root.AssemblyLinearVelocity=Vector3.zero
     root.Anchored=false
@@ -327,7 +335,7 @@ local function land(root,humanoid,point,id)
     root.AssemblyLinearVelocity=Vector3.zero
     status.Text='Taking off...'
     local lift=root.Position+Vector3.new(0,number(takeoff,12,2,100),0)
-    if not segment(root,humanoid,lift,id,true) then return false,'Takeoff blocked' end
+    if not fly(root,humanoid,lift,id,true) then return false,'Takeoff blocked' end
     return true
 end
 -- Start the continuous waypoint loop.
@@ -344,7 +352,7 @@ local function start()
         local ok,err=pcall(function()
             if landing then
                 local lift=root.Position+Vector3.new(0,number(takeoff,12,2,100),0)
-                if not segment(root,humanoid,lift,id,true) then if token==id then stop('Initial takeoff blocked') end; return end
+                if not fly(root,humanoid,lift,id,true) then if token==id then stop('Initial takeoff blocked') end; return end
             end
             while valid(root,id) do
                 for i,p in ipairs(points) do
