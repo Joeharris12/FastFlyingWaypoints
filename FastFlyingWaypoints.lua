@@ -1,4 +1,4 @@
--- Flying Waypoint Controller V6 - Fast Flight
+-- Flying Waypoint Controller V7 - Fast Flight
 -- LocalScript for an authorized Roblox Studio experience.
 local Players = game:GetService('Players')
 local RunService = game:GetService('RunService')
@@ -28,7 +28,7 @@ window.Parent = gui
 local constraint = Instance.new('UISizeConstraint',window)
 constraint.MaxSize = Vector2.new(340,650)
 local dragBar = Instance.new('TextButton')
-dragBar.Text = 'V6  |  DRAG TO MOVE'
+dragBar.Text = 'V7  |  DRAG TO MOVE'
 dragBar.Font = Enum.Font.GothamBold
 dragBar.TextSize = 14
 dragBar.TextColor3 = Color3.new(1,1,1)
@@ -100,7 +100,7 @@ local function number(box,default,lo,hi)
     if not n or n ~= n or math.abs(n)==math.huge then n=default end
     return math.clamp(n,lo,hi)
 end
-control('TextLabel','FLYING WAYPOINTS V6 - Fast Flight',36)
+control('TextLabel','FLYING WAYPOINTS V7 - Fast Flight',36)
 local speed = setting('Flight speed (studs/sec)',1000)
 local delayBox = setting('Ground / waypoint wait (seconds)',0.5)
 local clearance = setting('Side clearance (studs)',1)
@@ -292,6 +292,17 @@ local function land(root,humanoid,point,id)
         if not valid(root,id) then return false,'Stopped' end
         if elapsed>3 then return false,'Could not confirm ground contact' end
     until humanoid.FloorMaterial~=Enum.Material.Air
+    -- Take a short forward step after landing in an authorized experience.
+    local direction = root.CFrame.LookVector
+    local horizontal = Vector3.new(direction.X,0,direction.Z)
+    if horizontal.Magnitude > .001 then
+        local destination = root.Position + horizontal.Unit * .5
+        if clear(root,humanoid,root.Position,destination,true) then
+            root.CFrame = root.CFrame + horizontal.Unit * .5
+            RunService.Heartbeat:Wait()
+            if not valid(root,id) then return false,'Stopped' end
+        end
+    end
     status.Text='Landed - waiting...'
     if not pause(root,humanoid,id,number(delayBox,0.5,0,60),true) then return false,'Ground contact lost' end
     if not valid(root,id) then return false,'Stopped' end
