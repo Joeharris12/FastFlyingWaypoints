@@ -3,6 +3,7 @@
 local Players = game:GetService('Players')
 local RunService = game:GetService('RunService')
 local HttpService = game:GetService('HttpService')
+local UserInputService = game:GetService('UserInputService')
 local player = Players.LocalPlayer
 local parent = player:WaitForChild('PlayerGui')
 local previous = parent:FindFirstChild('FlyingWaypoints')
@@ -25,6 +26,46 @@ panel.AutomaticCanvasSize = Enum.AutomaticSize.Y
 panel.CanvasSize = UDim2.new()
 panel.ScrollBarThickness = 5
 panel.Parent = gui
+-- A separate header allows dragging without interfering with scrolling.
+local dragBar = Instance.new('TextButton')
+dragBar.Name = 'DragBar'
+dragBar.Text = 'DRAG TO MOVE'
+dragBar.Font = Enum.Font.GothamBold
+dragBar.TextSize = 13
+dragBar.TextColor3 = Color3.new(1,1,1)
+dragBar.BackgroundColor3 = Color3.fromRGB(48,54,70)
+dragBar.Size = UDim2.new(1,0,0,28)
+dragBar.AnchorPoint = Vector2.new(.5,1)
+dragBar.Parent = gui
+local function positionHeader()
+    dragBar.Size = UDim2.fromOffset(panel.AbsoluteSize.X,28)
+    dragBar.Position = UDim2.fromOffset(panel.AbsolutePosition.X + panel.AbsoluteSize.X/2,panel.AbsolutePosition.Y)
+end
+panel:GetPropertyChangedSignal('AbsolutePosition'):Connect(positionHeader)
+panel:GetPropertyChangedSignal('AbsoluteSize'):Connect(positionHeader)
+task.defer(positionHeader)
+local dragInput, dragStart, panelStart
+local function finishDrag()
+    dragInput = nil
+end
+dragBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragInput = input
+        dragStart = input.Position
+        panelStart = panel.AbsolutePosition + panel.AbsoluteSize/2
+    end
+end)
+local dragMove = UserInputService.InputChanged:Connect(function(input)
+    if not dragInput then return end
+    if input ~= dragInput and not (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement) then return end
+    local delta = input.Position - dragStart
+    local viewport = workspace.CurrentCamera.ViewportSize
+    local half = panel.AbsoluteSize/2
+    panel.Position = UDim2.fromOffset(math.clamp(panelStart.X+delta.X,half.X,math.max(half.X,viewport.X-half.X)),math.clamp(panelStart.Y+delta.Y,half.Y+30,math.max(half.Y+30,viewport.Y-half.Y)))
+end)
+local dragEnd = UserInputService.InputEnded:Connect(function(input)
+    if input == dragInput then finishDrag() end
+end)
 local constraint = Instance.new('UISizeConstraint',panel)
 constraint.MaxSize = Vector2.new(340,650)
 local layout = Instance.new('UIListLayout',panel)
@@ -63,13 +104,27 @@ local function number(box,default,lo,hi)
     if not n or n ~= n or math.abs(n)==math.huge then n=default end
     return math.clamp(n,lo,hi)
 end
-control('TextLabel','FLYING WAYPOINTS V4 - Fast Flight',36)
+control('TextLabel','FLYING WAYPOINTS V5 - Fast Flight',36)
 local speed = setting('Flight speed (studs/sec)',1000)
 local delayBox = setting('Ground / waypoint wait (seconds)',0.5)
 local clearance = setting('Side clearance (studs)',1)
 local takeoff = setting('Takeoff height (studs)',12)
 local status = control('TextLabel','Idle',42)
 status.TextWrapped = true
+-- Optional idle reminder for Studio; does not simulate player input.
+local idleReminder = false
+local idleButton
+idleButton = button('IDLE REMINDER: OFF',function()
+    idleReminder = not idleReminder
+    idleButton.Text = 'IDLE REMINDER: '..(idleReminder and 'ON' or 'OFF')
+end)
+local idleConnection = player.Idled:Connect(function()
+    if idleReminder then
+        pcall(function()
+            game:GetService('StarterGui'):SetCore('SendNotification',{Title='Waypoint controller',Text='You are idle. Interact with the game to remain active.',Duration=8})
+        end)
+    end
+end)
 -- Restore original character physics and cancel the current run.
 local function stop(message)
     token += 1
@@ -313,5 +368,5 @@ end)
 button('CLEAR WAYPOINTS',function() stop(); points={}; refresh() end)
 button('CLOSE',function() gui:Destroy() end)
 local connection=player.CharacterRemoving:Connect(function() stop('Character respawned') end)
-gui.Destroying:Connect(function() stop(); connection:Disconnect() end)
+gui.Destroying:Connect(function() stop(); connection:Disconnect(); dragMove:Disconnect(); dragEnd:Disconnect(); idleConnection:Disconnect() end)
 refresh()
