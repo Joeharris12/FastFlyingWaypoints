@@ -1,4 +1,4 @@
--- Flying Waypoint Controller V10 - Fast Flight
+-- Flying Waypoint Controller V11 - Fast Flight
 -- LocalScript for an authorized Roblox Studio experience.
 local Players = game:GetService('Players')
 local RunService = game:GetService('RunService')
@@ -28,7 +28,7 @@ window.Parent = gui
 local constraint = Instance.new('UISizeConstraint',window)
 constraint.MaxSize = Vector2.new(340,650)
 local dragBar = Instance.new('TextButton')
-dragBar.Text = 'V10  |  DRAG TO MOVE'
+dragBar.Text = 'V11  |  DRAG TO MOVE'
 dragBar.Font = Enum.Font.GothamBold
 dragBar.TextSize = 14
 dragBar.TextColor3 = Color3.new(1,1,1)
@@ -100,7 +100,7 @@ local function number(box,default,lo,hi)
     if not n or n ~= n or math.abs(n)==math.huge then n=default end
     return math.clamp(n,lo,hi)
 end
-control('TextLabel','FLYING WAYPOINTS V10 - Fast Flight',36)
+control('TextLabel','FLYING WAYPOINTS V11 - Fast Flight',36)
 local speed = setting('Flight speed (studs/sec)',1000)
 local delayBox = setting('Ground / waypoint wait (seconds)',0.5)
 local clearance = setting('Side clearance (studs)',1)
@@ -292,6 +292,23 @@ local function land(root,humanoid,point,id)
         if not valid(root,id) then return false,'Stopped' end
         if elapsed>3 then return false,'Could not confirm ground contact' end
     until humanoid.FloorMaterial~=Enum.Material.Air
+    -- Wait for stable ground contact before beginning the landing walk.
+    status.Text='Settling on ground...'
+    local stableTime, settleElapsed = 0, 0
+    while stableTime < .3 do
+        local dt = RunService.Heartbeat:Wait()
+        if not valid(root,id) then return false,'Stopped' end
+        settleElapsed += dt
+        if humanoid.FloorMaterial ~= Enum.Material.Air
+            and math.abs(root.AssemblyLinearVelocity.Y) < .5
+            and humanoid:GetState() ~= Enum.HumanoidStateType.Freefall
+            and humanoid:GetState() ~= Enum.HumanoidStateType.Jumping then
+            stableTime += dt
+        else
+            stableTime = 0
+        end
+        if settleElapsed >= 5 then return false,'Could not stabilize landing' end
+    end
     -- Walk approximately one stud using normal humanoid movement.
     local facing = root.CFrame.LookVector
     local horizontal = Vector3.new(facing.X,0,facing.Z)
