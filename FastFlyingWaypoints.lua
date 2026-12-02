@@ -1,4 +1,4 @@
--- Flying Waypoint Controller V4 - Fast Flight
+-- Flying Waypoint Controller V6 - Fast Flight
 -- LocalScript for an authorized Roblox Studio experience.
 local Players = game:GetService('Players')
 local RunService = game:GetService('RunService')
@@ -17,57 +17,53 @@ local gui = Instance.new('ScreenGui')
 gui.Name = 'FlyingWaypoints'
 gui.ResetOnSpawn = false
 gui.Parent = parent
+-- Fixed header and reminder stay visible while the content scrolls.
+local window = Instance.new('Frame')
+window.Size = UDim2.new(.9,0,.8,0)
+window.AnchorPoint = Vector2.new(.5,.5)
+window.Position = UDim2.fromScale(.5,.5)
+window.BackgroundColor3 = Color3.fromRGB(24,26,32)
+window.ClipsDescendants = true
+window.Parent = gui
+local constraint = Instance.new('UISizeConstraint',window)
+constraint.MaxSize = Vector2.new(340,650)
+local dragBar = Instance.new('TextButton')
+dragBar.Text = 'V6  |  DRAG TO MOVE'
+dragBar.Font = Enum.Font.GothamBold
+dragBar.TextSize = 14
+dragBar.TextColor3 = Color3.new(1,1,1)
+dragBar.BackgroundColor3 = Color3.fromRGB(48,54,70)
+dragBar.Size = UDim2.new(1,0,0,36)
+dragBar.Parent = window
 local panel = Instance.new('ScrollingFrame')
-panel.Size = UDim2.new(0.9,0,0.85,0)
-panel.AnchorPoint = Vector2.new(.5,.5)
-panel.Position = UDim2.fromScale(.5,.5)
-panel.BackgroundColor3 = Color3.fromRGB(24,26,32)
+panel.Position = UDim2.fromOffset(0,72)
+panel.Size = UDim2.new(1,0,1,-72)
+panel.BackgroundTransparency = 1
 panel.AutomaticCanvasSize = Enum.AutomaticSize.Y
 panel.CanvasSize = UDim2.new()
 panel.ScrollBarThickness = 5
-panel.Parent = gui
--- A separate header allows dragging without interfering with scrolling.
-local dragBar = Instance.new('TextButton')
-dragBar.Name = 'DragBar'
-dragBar.Text = 'DRAG TO MOVE'
-dragBar.Font = Enum.Font.GothamBold
-dragBar.TextSize = 13
-dragBar.TextColor3 = Color3.new(1,1,1)
-dragBar.BackgroundColor3 = Color3.fromRGB(48,54,70)
-dragBar.Size = UDim2.new(1,0,0,28)
-dragBar.AnchorPoint = Vector2.new(.5,1)
-dragBar.Parent = gui
-local function positionHeader()
-    dragBar.Size = UDim2.fromOffset(panel.AbsoluteSize.X,28)
-    dragBar.Position = UDim2.fromOffset(panel.AbsolutePosition.X + panel.AbsoluteSize.X/2,panel.AbsolutePosition.Y)
-end
-panel:GetPropertyChangedSignal('AbsolutePosition'):Connect(positionHeader)
-panel:GetPropertyChangedSignal('AbsoluteSize'):Connect(positionHeader)
-task.defer(positionHeader)
-local dragInput, dragStart, panelStart
-local function finishDrag()
-    dragInput = nil
-end
+panel.Parent = window
+local dragInput, dragStart, startPosition
 dragBar.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
         dragInput = input
         dragStart = input.Position
-        panelStart = panel.AbsolutePosition + panel.AbsoluteSize/2
+        startPosition = window.Position
     end
 end)
 local dragMove = UserInputService.InputChanged:Connect(function(input)
     if not dragInput then return end
     if input ~= dragInput and not (dragInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement) then return end
     local delta = input.Position - dragStart
-    local viewport = workspace.CurrentCamera.ViewportSize
-    local half = panel.AbsoluteSize/2
-    panel.Position = UDim2.fromOffset(math.clamp(panelStart.X+delta.X,half.X,math.max(half.X,viewport.X-half.X)),math.clamp(panelStart.Y+delta.Y,half.Y+30,math.max(half.Y+30,viewport.Y-half.Y)))
+    local viewport = gui.AbsoluteSize
+    local half = window.AbsoluteSize/2
+    local x = startPosition.X.Scale*viewport.X + startPosition.X.Offset + delta.X
+    local y = startPosition.Y.Scale*viewport.Y + startPosition.Y.Offset + delta.Y
+    window.Position = UDim2.fromOffset(math.clamp(x,half.X,math.max(half.X,viewport.X-half.X)),math.clamp(y,half.Y,math.max(half.Y,viewport.Y-half.Y)))
 end)
 local dragEnd = UserInputService.InputEnded:Connect(function(input)
-    if input == dragInput then finishDrag() end
+    if input == dragInput then dragInput = nil end
 end)
-local constraint = Instance.new('UISizeConstraint',panel)
-constraint.MaxSize = Vector2.new(340,650)
 local layout = Instance.new('UIListLayout',panel)
 layout.Padding = UDim.new(0,5)
 local padding = Instance.new('UIPadding',panel)
@@ -104,7 +100,7 @@ local function number(box,default,lo,hi)
     if not n or n ~= n or math.abs(n)==math.huge then n=default end
     return math.clamp(n,lo,hi)
 end
-control('TextLabel','FLYING WAYPOINTS V5 - Fast Flight',36)
+control('TextLabel','FLYING WAYPOINTS V6 - Fast Flight',36)
 local speed = setting('Flight speed (studs/sec)',1000)
 local delayBox = setting('Ground / waypoint wait (seconds)',0.5)
 local clearance = setting('Side clearance (studs)',1)
@@ -114,7 +110,10 @@ status.TextWrapped = true
 -- Optional idle reminder for Studio; does not simulate player input.
 local idleReminder = false
 local idleButton
-idleButton = button('IDLE REMINDER: OFF',function()
+idleButton = control('TextButton','IDLE REMINDER: OFF',36,window)
+idleButton.Size = UDim2.new(1,0,0,36)
+idleButton.Position = UDim2.fromOffset(0,36)
+idleButton.Activated:Connect(function()
     idleReminder = not idleReminder
     idleButton.Text = 'IDLE REMINDER: '..(idleReminder and 'ON' or 'OFF')
 end)
