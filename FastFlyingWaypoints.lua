@@ -1,4 +1,4 @@
--- Flying Waypoint Controller V14 - Fast Flight
+-- Flying Waypoint Controller V15 - Fast Flight
 -- LocalScript for an authorized Roblox Studio experience.
 local Players = game:GetService('Players')
 local RunService = game:GetService('RunService')
@@ -28,7 +28,7 @@ window.Parent = gui
 local constraint = Instance.new('UISizeConstraint',window)
 constraint.MaxSize = Vector2.new(340,650)
 local dragBar = Instance.new('TextButton')
-dragBar.Text = 'V14  |  DRAG TO MOVE'
+dragBar.Text = 'V15  |  DRAG TO MOVE'
 dragBar.Font = Enum.Font.GothamBold
 dragBar.TextSize = 14
 dragBar.TextColor3 = Color3.new(1,1,1)
@@ -100,7 +100,7 @@ local function number(box,default,lo,hi)
     if not n or n ~= n or math.abs(n)==math.huge then n=default end
     return math.clamp(n,lo,hi)
 end
-control('TextLabel','FLYING WAYPOINTS V14 - Fast Flight',36)
+control('TextLabel','FLYING WAYPOINTS V15 - Fast Flight',36)
 local speed = setting('Flight speed (studs/sec)',1000)
 local delayBox = setting('Ground / waypoint wait (seconds)',0.5)
 local clearance = setting('Side clearance (studs)',1)
@@ -317,16 +317,32 @@ local function land(root,humanoid,point,id)
         end
         if settleElapsed >= 5 then return false,'Could not stabilize landing' end
     end
+    -- Request a normal humanoid jump after the character has settled.
+    if root.Anchored then return false,'Cannot jump: character anchored' end
+    if not humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping) then
+        return false,'Cannot jump: jumping disabled'
+    end
     status.Text='Jumping...'
     humanoid.Jump = true
-    local airborne = false
+    humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+    local airborne, rose = false, false
     local jumpElapsed = 0
+    local startY = root.Position.Y
     repeat
         jumpElapsed += RunService.Heartbeat:Wait()
-        if not valid(root,id) then return false,'Stopped' end
-        if humanoid.FloorMaterial == Enum.Material.Air then airborne = true end
-        if jumpElapsed >= 5 then return false,'Jump did not complete' end
-    until airborne and humanoid.FloorMaterial ~= Enum.Material.Air
+        if not valid(root,id) then humanoid.Jump=false; return false,'Stopped' end
+        if root.AssemblyLinearVelocity.Y > 1 or root.Position.Y > startY + .15 then rose=true end
+        if humanoid.FloorMaterial == Enum.Material.Air then airborne=true end
+        if rose or airborne then humanoid.Jump=false end
+        if jumpElapsed >= 1 and not airborne then
+            humanoid.Jump=false
+            return false,'Jump failed to leave ground'
+        end
+        if jumpElapsed >= 5 then
+            humanoid.Jump=false
+            return false,'Jump failed to land'
+        end
+    until airborne and humanoid.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Y <= .5
     humanoid.Jump = false
     status.Text='Landed - waiting...'
     if not pause(root,humanoid,id,number(delayBox,0.5,0,60),true) then return false,'Ground contact lost' end
