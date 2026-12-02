@@ -1,4 +1,4 @@
--- Flying Waypoint Controller V9 - Fast Flight
+-- Flying Waypoint Controller V10 - Fast Flight
 -- LocalScript for an authorized Roblox Studio experience.
 local Players = game:GetService('Players')
 local RunService = game:GetService('RunService')
@@ -28,7 +28,7 @@ window.Parent = gui
 local constraint = Instance.new('UISizeConstraint',window)
 constraint.MaxSize = Vector2.new(340,650)
 local dragBar = Instance.new('TextButton')
-dragBar.Text = 'V9  |  DRAG TO MOVE'
+dragBar.Text = 'V10  |  DRAG TO MOVE'
 dragBar.Font = Enum.Font.GothamBold
 dragBar.TextSize = 14
 dragBar.TextColor3 = Color3.new(1,1,1)
@@ -100,7 +100,7 @@ local function number(box,default,lo,hi)
     if not n or n ~= n or math.abs(n)==math.huge then n=default end
     return math.clamp(n,lo,hi)
 end
-control('TextLabel','FLYING WAYPOINTS V9 - Fast Flight',36)
+control('TextLabel','FLYING WAYPOINTS V10 - Fast Flight',36)
 local speed = setting('Flight speed (studs/sec)',1000)
 local delayBox = setting('Ground / waypoint wait (seconds)',0.5)
 local clearance = setting('Side clearance (studs)',1)
@@ -292,22 +292,27 @@ local function land(root,humanoid,point,id)
         if not valid(root,id) then return false,'Stopped' end
         if elapsed>3 then return false,'Could not confirm ground contact' end
     until humanoid.FloorMaterial~=Enum.Material.Air
-    -- Walk one stud using the humanoid, rather than repositioning the root.
-    local direction = root.CFrame.LookVector
-    local horizontal = Vector3.new(direction.X,0,direction.Z)
+    -- Walk approximately one stud using normal humanoid movement.
+    local facing = root.CFrame.LookVector
+    local horizontal = Vector3.new(facing.X,0,facing.Z)
     if horizontal.Magnitude > .001 then
-        local target = root.Position + horizontal.Unit
-        if clear(root,humanoid,root.Position,target,true) then
+        local direction = horizontal.Unit
+        local origin = root.Position
+        if clear(root,humanoid,origin,origin+direction,true) then
             status.Text='Walking one stud...'
-            humanoid:MoveTo(target)
-            local walked = 0
-            while valid(root,id) and walked < 1.5 do
-                walked += RunService.Heartbeat:Wait()
-                if (Vector3.new(target.X-root.Position.X,0,target.Z-root.Position.Z)).Magnitude <= .15 then break end
+            local elapsed = 0
+            local binding = 'FlyingWaypointLandingWalk'
+            RunService:BindToRenderStep(binding,Enum.RenderPriority.Input.Value+1,function()
+                if valid(root,id) then humanoid:Move(direction,false) end
+            end)
+            while valid(root,id) and elapsed < 1.5 do
+                elapsed += RunService.Heartbeat:Wait()
+                if (root.Position-origin):Dot(direction) >= 1 then break end
+                if humanoid.FloorMaterial == Enum.Material.Air then break end
             end
-            if not valid(root,id) then return false,'Stopped' end
-            humanoid:MoveTo(root.Position)
+            RunService:UnbindFromRenderStep(binding)
             humanoid:Move(Vector3.zero,false)
+            if not valid(root,id) then return false,'Stopped' end
         end
     end
     status.Text='Landed - waiting...'
